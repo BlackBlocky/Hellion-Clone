@@ -1,0 +1,84 @@
+// CPG = CubespherePlanetGenerator
+// -------------------------------
+
+// Each #kernel tells which function to compile; you can have many kernels
+#pragma kernel GenVerticies
+#pragma kernel GenSphere
+#pragma kernel AplNoise
+
+RWStructuredBuffer<float3> verticies;
+
+RWStructuredBuffer<float> noiseValues;
+RWStructuredBuffer<float> bakedCurveValues;
+
+float noiseCurveBakeSize;
+float noiseAmount;
+
+
+float worldOffsetX;
+float worldOffsetY;
+float worldOffsetZ;
+
+float sphereCenterX;
+float sphereCenterY;
+float sphereCenterZ;
+
+float distanceToSphereCenter;
+
+
+
+float Distance(float3 pointA, float3 pointB)
+{
+	return sqrt(pow(pointB.x - pointA.x, 2) + pow(pointB.y - pointA.y, 2) + pow(pointB.z - pointA.z, 2));
+}
+
+
+[numthreads(100, 1, 1)]
+void GenVerticies(uint3 id : SV_DispatchThreadID)
+{
+    
+}
+
+[numthreads(100, 1, 1)]
+void GenSphere(uint3 id : SV_DispatchThreadID)
+{
+	// The Position Space is in Local Space
+	
+	// Gettings all Vectors	
+	float3 sphereCenterPos;
+	sphereCenterPos.x = sphereCenterX;
+	sphereCenterPos.y = sphereCenterY;
+	sphereCenterPos.z = sphereCenterZ;
+	
+	float3 activeVertPos = verticies[id.x];
+	
+	// Calculation
+	float distance = Distance(activeVertPos, sphereCenterPos);
+	float3 direToCenter = normalize(sphereCenterPos - activeVertPos);
+	
+	float distanceNeededToTravel = distance - distanceToSphereCenter;
+	verticies[id.x] = activeVertPos + direToCenter * distanceNeededToTravel;	
+}
+
+[numthreads(100, 1, 1)]
+void AplNoise(uint3 id : SV_DispatchThreadID)
+{
+	// The Position Space is in Local Space
+	
+	// Gettings all Vectors
+	float3 sphereCenterPos;
+	sphereCenterPos.x = sphereCenterX;
+	sphereCenterPos.y = sphereCenterY;
+	sphereCenterPos.z = sphereCenterZ;
+	
+	// Calculation
+	float3 activeVertPos = verticies[id.x];
+	float3 direToCenter = normalize(sphereCenterPos - activeVertPos);
+	
+	// Calc active cruve Data
+	float activeNoiseValue = noiseValues[id.x];
+	int bakedCurveIndex = activeNoiseValue * (noiseCurveBakeSize - 1.f);
+	float curveValue = bakedCurveValues[bakedCurveIndex];
+	
+	verticies[id.x] = activeVertPos - direToCenter * curveValue * noiseAmount;	
+}

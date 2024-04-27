@@ -1,0 +1,553 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using UnityEngine;
+
+public class CubespherePlanetGenerator : MonoBehaviour
+{
+    [Header("Planet Settings")]
+    [SerializeField] private int verticiesPerRow = 64;
+    [SerializeField] private int planetSize;
+
+    [Header("Sphere")]    
+    [SerializeField] private bool toSphere = true;
+
+    [Header("Shape Settings")]
+    [SerializeField] private NoiseLayer[] noiseLayers;
+    [SerializeField] private Vector3 noisePos;
+
+    [Header("Baking Settings")]
+    [SerializeField] private int noiseCurveBakeSize = 100000;
+
+    [Header("Colors")]
+    [SerializeField] private float minHeight;
+    [SerializeField] private float maxHeight;
+    [SerializeField] private Gradient colorGradient;
+
+    [Header("LOD")]
+    [SerializeField] private int maxLODdepth = 2;
+    [SerializeField] private float lodValue = 1.4f;
+    [SerializeField] private Transform lodPos;
+
+    [Header("References")]
+    [SerializeField] private GameObject myRenderObject;
+    [SerializeField] private ComputeShader calcShader;
+
+    private Vector3 sphereCenterPos;
+    private float distanceToSphereCenter;
+
+    private float averagePerlinHeight;
+
+    private String activeQuadtreeString;
+    private String lastQuadtreeString;
+
+    [System.Serializable]
+    public struct NoiseLayer {
+        public float perlinSize;
+        public float perlinAmount;
+        public int octaves;
+        public AnimationCurve curve;
+
+        [SerializeField] public float[] bakedCurveData;
+    }
+
+    private struct Quadtree
+    {
+        public Vector3 localPos;
+        public Chunk[] chunks;
+
+        public static Quadtree construct(Vector3 localPos)
+        {
+            Quadtree quadtree = new Quadtree();
+            quadtree.localPos = localPos;
+            return quadtree;
+        }
+    }
+
+    private struct Chunk
+    {
+        public Vector3 localPos;
+        public float size;
+        public int depth;
+
+        public static Chunk construct(Vector3 clocalPos, float csize, int cdepth)
+        {
+            Chunk chunk = new Chunk();
+            chunk.localPos = clocalPos;
+            chunk.size = csize;
+            chunk.depth = cdepth;
+            return chunk;
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        recalculateData();
+        StartCoroutine(startGenerator());
+
+        if (Input.GetKey(KeyCode.R))
+        {
+            bakeNoiseLayerData();
+        }
+
+    }
+
+
+
+    void Start()
+    {
+        recalculateData();
+        bakeNoiseLayerData();
+        StartCoroutine(startGenerator());
+    }
+
+    public void recalculateData()
+    {
+        // Caclulate Sphere Stuff
+        sphereCenterPos = Vector3.zero;
+        distanceToSphereCenter = planetSize / 2;
+
+        // Caclulate averagePerlinHeight
+        float maxPerlinHeight = 0;
+        float minPerlinHeight = 0;
+        foreach (NoiseLayer layer in noiseLayers)
+        {
+            if(layer.perlinAmount > 0)
+            {
+                maxPerlinHeight += layer.perlinAmount;
+            }
+            else
+            {
+                minPerlinHeight += layer.perlinAmount;
+            }
+        }
+
+        averagePerlinHeight = (maxPerlinHeight + minPerlinHeight) / 2;
+    }
+
+    public void bakeNoiseLayerData()
+    {
+        float stepSize = 1f / ((float)noiseCurveBakeSize - 1);
+
+        for(int layer = 0; layer < noiseLayers.Length; layer++)
+        {
+            float activeCurvePos = 0f;
+
+            noiseLayers[layer].bakedCurveData = new float[noiseCurveBakeSize];
+
+            for(int i = 0; i < noiseCurveBakeSize; i++)
+            {
+                noiseLayers[layer].bakedCurveData[i] = noiseLayers[layer].curve.Evaluate(activeCurvePos);
+                activeCurvePos += stepSize;
+            }
+        }
+
+    }
+
+    public IEnumerator startGenerator()
+    {
+        // There will be ever 6 quadtree in the Array
+        Quadtree[] quadtrees = generateQuadtrees();
+
+        if (checkIfGenerationIsNeeded() == false) yield break;
+        print(activeQuadtreeString);
+
+        int chunksAmount = 0;
+        foreach (Quadtree quadtree in quadtrees)
+        {
+            chunksAmount += quadtree.chunks.Length;
+        }
+
+        yield return new WaitForEndOfFrame();
+        Vector3[] verticies = generateVerticies(ref quadtrees, chunksAmount);
+
+        yield return new WaitForEndOfFrame();
+        if (toSphere) turnToSphere(ref verticies);
+
+        yield return new WaitForEndOfFrame();
+        applyNoise(ref verticies);
+
+        yield return new WaitForEndOfFrame();
+        int[] triangles = generateTriangles(ref verticies, chunksAmount, ref quadtrees);
+
+        /*
+        int i = 0;
+        foreach (var ver in verticies) {
+            GameObject s = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            s.transform.position = ver;
+            s.transform.localScale = Vector3.one * 2f;
+            s.name = "" + i;
+            i++;
+        }*/
+
+        /*
+        for( int j = 0; j < triangles.Length / 3; j++)
+        {
+            int active = j * 3;
+            print(triangles[active] + " " + triangles[active + 1] + " " + triangles[active + 2]);
+        }*/
+
+        yield return new WaitForEndOfFrame();
+        myRenderObject.GetComponent<MeshFilter>().mesh = generateMesh(ref verticies, ref triangles);
+    }
+
+    private bool checkIfGenerationIsNeeded()
+    {
+        if (activeQuadtreeString.Equals(lastQuadtreeString) == false)
+        {
+            lastQuadtreeString = activeQuadtreeString;
+            return true;
+        }
+
+        return false;
+    }
+
+    public Vector3 pos;
+    private Quadtree[] generateQuadtrees()
+    {
+        // Generate Quadtrees with theis base position
+        Quadtree[] quadtrees = new Quadtree[6];
+        quadtrees[0] = Quadtree.construct(new Vector3(-planetSize / 2, planetSize / 2, -planetSize / 2));
+        quadtrees[1] = Quadtree.construct(new Vector3(planetSize / 2, -planetSize / 2, -planetSize / 2));
+        quadtrees[2] = Quadtree.construct(new Vector3(-planetSize / 2, -planetSize / 2, planetSize / 2));
+        quadtrees[3] = Quadtree.construct(new Vector3(-planetSize / 2, -planetSize / 2, -planetSize / 2));
+        quadtrees[4] = Quadtree.construct(new Vector3(-planetSize / 2, -planetSize / 2, -planetSize / 2));
+        quadtrees[5] = Quadtree.construct(new Vector3(-planetSize / 2, -planetSize / 2, -planetSize / 2));
+
+        String quadtreeString = ""; // This String is used to create a unique String for every Quadtree combination
+
+        // Generate all nessessary Chunks
+        for (int i = 0; i < quadtrees.Length; i++)
+        {
+            if (!checkIfQuadtreeChildIsNeeded(quadtrees[i].localPos + transform.position +
+                getQuadtreeChunkOffset(planetSize, i), planetSize) || maxLODdepth <= 0)
+            {
+                quadtrees[i].chunks = new Chunk[1] { Chunk.construct(Vector3.zero, planetSize, 0)};
+                continue;
+            }
+
+            Chunk[] startChunks = generateSplittedChunkChilds(Vector3.zero, planetSize / 2, 1, i);
+            List<Chunk> neededChunks = new List<Chunk>();
+            foreach (Chunk chunk in startChunks)
+            {
+                recursiveQuadtreeChildGenerator(chunk, ref neededChunks, quadtrees[i].localPos + transform.position, i, ref quadtreeString);
+            }
+
+            quadtrees[i].chunks = neededChunks.ToArray();
+        }
+
+        activeQuadtreeString = quadtreeString;
+        return quadtrees;
+    }
+    private void recursiveQuadtreeChildGenerator(Chunk activeChunk, ref List<Chunk> neededChunks, Vector3 worldRootPos, int sideIndex, ref String quadtreeString)
+    {
+        bool newChunksNeeded = checkIfQuadtreeChildIsNeeded(activeChunk.localPos + worldRootPos +
+            getQuadtreeChunkOffset(activeChunk.size, sideIndex),
+            activeChunk.size);
+
+        if(!newChunksNeeded || activeChunk.depth >= maxLODdepth) { 
+            neededChunks.Add(activeChunk);
+            quadtreeString += "#" + sideIndex + "x:" + activeChunk.localPos.x + "y:" + activeChunk.localPos.y;
+            return;
+        }
+
+        Chunk[] childChunks = generateSplittedChunkChilds(activeChunk.localPos, activeChunk.size / 2, activeChunk.depth + 1, sideIndex);
+        foreach(Chunk chunk in childChunks)
+        {
+            recursiveQuadtreeChildGenerator(chunk, ref neededChunks, worldRootPos, sideIndex, ref quadtreeString);
+        }
+    }
+    private bool checkIfQuadtreeChildIsNeeded(Vector3 checkPos, float checkSize)
+    {
+        float splitDistance = (checkSize / 2) * lodValue;
+        float distanceToCheckPos = 0;  
+
+        if(toSphere) {
+            distanceToCheckPos = Vector3.Distance(convertQuadtreeCheckPosToSpherespace(checkPos), lodPos.position);
+            //GameObject s = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            //s.transform.position = convertQuadtreeCheckPosToSpherespace(checkPos);
+        }
+        else {
+            distanceToCheckPos = Vector3.Distance(checkPos, lodPos.position);
+            //GameObject s = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            //s.transform.position = checkPos;
+        }    
+
+        return (distanceToCheckPos <= splitDistance);
+    }
+    private Chunk[] generateSplittedChunkChilds(Vector3 rootPos, float childSize, int childDepth, int sideIndex)
+    {
+        Chunk[] chunks = new Chunk[4];
+        switch (sideIndex)
+        {
+            case 0:
+            case 5:
+                chunks[0] = Chunk.construct(rootPos, childSize, childDepth);
+                chunks[1] = Chunk.construct(rootPos + new Vector3(childSize, 0, 0), childSize, childDepth);
+                chunks[2] = Chunk.construct(rootPos + new Vector3(0, 0, childSize), childSize, childDepth);
+                chunks[3] = Chunk.construct(rootPos + new Vector3(childSize, 0, childSize), childSize, childDepth);
+                return chunks;
+            case 1:
+            case 4:
+                chunks[0] = Chunk.construct(rootPos, childSize, childDepth);
+                chunks[1] = Chunk.construct(rootPos + new Vector3(0, childSize, 0), childSize, childDepth);
+                chunks[2] = Chunk.construct(rootPos + new Vector3(0, 0, childSize), childSize, childDepth);
+                chunks[3] = Chunk.construct(rootPos + new Vector3(0, childSize, childSize), childSize, childDepth);
+                return chunks;
+            case 2:
+            case 3:
+                chunks[0] = Chunk.construct(rootPos, childSize, childDepth);
+                chunks[1] = Chunk.construct(rootPos + new Vector3(childSize, 0, 0), childSize, childDepth);
+                chunks[2] = Chunk.construct(rootPos + new Vector3(0, childSize, 0), childSize, childDepth);
+                chunks[3] = Chunk.construct(rootPos + new Vector3(childSize, childSize, 0), childSize, childDepth);
+                return chunks;
+        }
+
+        UnityEngine.Debug.LogError("Wrong sideIndex: " + sideIndex);
+        return null;
+    }
+    private Vector3 getQuadtreeChunkOffset(float size, int sideIndex)
+    {
+        switch (sideIndex)
+        {
+            case 0:
+            case 5:
+                return new Vector3(size / 2, 0, size / 2);
+            case 1:
+            case 4:
+                return new Vector3(0, size / 2, size / 2);
+            case 2:
+            case 3:
+                return new Vector3(size / 2, size / 2, 0);
+        }
+
+        UnityEngine.Debug.LogError("Wrong sideIndex: " + sideIndex);
+        return Vector3.zero;
+    }
+    private Vector3 convertQuadtreeCheckPosToSpherespace(Vector3 checkPos)
+    {
+        // This happens in world space now instead in local space in the noise generator
+        Vector3 sphereCenterPosWorldScale = sphereCenterPos + transform.position;
+
+        float distanceToCenter = Vector3.Distance(checkPos, sphereCenterPosWorldScale);
+        Vector3 direToCenter = (sphereCenterPosWorldScale - checkPos).normalized;
+
+        float distanceNeededToTravel = distanceToCenter - this.distanceToSphereCenter;
+
+        // Remove the average PerlinHeight, so we in the "middle" of the Terrain
+        distanceNeededToTravel -= averagePerlinHeight;
+
+        return checkPos + direToCenter * distanceNeededToTravel;
+    }
+
+
+    private Vector3[] generateVerticies(ref Quadtree[] quadtrees, int chunksAmount)
+    {
+        Vector3[] verticies = new Vector3[verticiesPerRow * verticiesPerRow * chunksAmount];
+
+        /*
+        Vector3[] verticyOffsets = new Vector3[]
+        {
+            new Vector3 (-planetSize / 2, planetSize / 2, -planetSize / 2), // top
+            new Vector3 (planetSize / 2, -planetSize / 2, -planetSize / 2), // x side
+            new Vector3 (-planetSize / 2, -planetSize / 2, planetSize / 2), // z side
+            new Vector3 (-planetSize / 2, -planetSize / 2, -planetSize / 2), // x side
+            new Vector3 (-planetSize / 2, -planetSize / 2, -planetSize / 2), // z side
+            new Vector3 (-planetSize / 2, -planetSize / 2, -planetSize / 2), // down
+        };
+        */
+
+        int activeIndex = 0;
+        for (int i = 0; i < quadtrees.Length; i++)
+        {
+            foreach(Chunk activeChunk in quadtrees[i].chunks)
+            {
+                float verticiesDistance = (float)activeChunk.size / ((float)verticiesPerRow - 1);
+
+                if (i == 0 || i == 5) // Top and Down
+                {
+                    for (int x = 0; x < verticiesPerRow; x++)
+                    {
+                        for (int z = 0; z < verticiesPerRow; z++)
+                        {
+                            verticies[activeIndex] = new Vector3(x * verticiesDistance, 0, z * verticiesDistance) + quadtrees[i].localPos + activeChunk.localPos;
+                            activeIndex++;
+                        }
+                    }
+                }
+                else if (i == 2 || i == 3) // x Sides
+                {
+                    for (int x = 0; x < verticiesPerRow; x++)
+                    {
+                        for (int y = 0; y < verticiesPerRow; y++)
+                        {
+                            verticies[activeIndex] = new Vector3(x * verticiesDistance, y * verticiesDistance, 0) + quadtrees[i].localPos + activeChunk.localPos;
+                            activeIndex++;
+                        }
+                    }
+                }
+                else // z sides
+                {
+                    for (int z = 0; z < verticiesPerRow; z++)
+                    {
+                        for (int y = 0; y < verticiesPerRow; y++)
+                        {
+                            verticies[activeIndex] = new Vector3(0, y * verticiesDistance, z * verticiesDistance) + quadtrees[i].localPos + activeChunk.localPos;
+                            activeIndex++;
+                        }
+                    }
+                }
+            }          
+        }
+        
+
+        return verticies;
+    }
+
+    private int[] generateTriangles(ref Vector3[] verticies, int chunksAmount, ref Quadtree[] quadtrees)
+    {
+        int[] triangles = new int[(verticies.Length - verticiesPerRow - 1) * 6];
+
+        int verticiesPerSide = verticiesPerRow * verticiesPerRow;
+
+        int activeChunkIndex = 0;
+        int activeIndex = 0;
+        for (int i = 0; i < quadtrees.Length; i++)
+        {
+            
+            bool doClockwise = !(i == 2 || i == 4 || i == 5);
+            //print(doClockwise);
+
+            foreach (Chunk activeChunk in quadtrees[i].chunks)
+            {
+                int activeVertIndexOffset = verticiesPerSide * activeChunkIndex;
+
+                for (int v = 0; v < verticiesPerSide - verticiesPerRow - 1; v++)
+                {
+                    if ((v + 1) % verticiesPerRow == 0) continue; // Last Vert on Row to up
+                    
+                    if (doClockwise)
+                    {
+                        triangles[activeIndex] = v + 1 + activeVertIndexOffset;
+                        triangles[activeIndex + 1] = v + verticiesPerRow + activeVertIndexOffset;
+                        triangles[activeIndex + 2] = v + activeVertIndexOffset;
+
+                        triangles[activeIndex + 3] = v + 1 + activeVertIndexOffset;
+                        triangles[activeIndex + 4] = v + verticiesPerRow + 1 + activeVertIndexOffset;
+                        triangles[activeIndex + 5] = v + verticiesPerRow + activeVertIndexOffset;
+                    }
+                    else
+                    {
+                        triangles[activeIndex] = v + 1 + activeVertIndexOffset;
+                        triangles[activeIndex + 1] = v + activeVertIndexOffset;
+                        triangles[activeIndex + 2] = v + verticiesPerRow + activeVertIndexOffset;
+
+                        triangles[activeIndex + 3] = v + 1 + activeVertIndexOffset;
+                        triangles[activeIndex + 4] = v + verticiesPerRow + activeVertIndexOffset;
+                        triangles[activeIndex + 5] = v + verticiesPerRow + 1 + activeVertIndexOffset;
+                    }
+
+                    activeIndex += 6;
+                }
+
+                activeChunkIndex++;
+            }          
+        }    
+
+        return triangles;
+    }
+
+    private void turnToSphere(ref Vector3[] verticies)
+    {
+        ComputeBuffer verticiesBuffer = new ComputeBuffer(verticies.Length, sizeof(float) * 3);
+        verticiesBuffer.SetData(verticies);
+
+        int index = calcShader.FindKernel("GenSphere");
+        calcShader.SetBuffer(index, "verticies", verticiesBuffer);
+
+        calcShader.SetFloat("sphereCenterX", sphereCenterPos.x);
+        calcShader.SetFloat("sphereCenterY", sphereCenterPos.y);
+        calcShader.SetFloat("sphereCenterZ", sphereCenterPos.z);
+
+        calcShader.SetFloat("distanceToSphereCenter", distanceToSphereCenter);
+
+        calcShader.Dispatch(index, verticies.Length / 100 + 1, 1, 1);
+
+        verticiesBuffer.GetData(verticies);
+        verticiesBuffer.Release();
+    }
+
+    private void applyNoise(ref Vector3[] verticies)
+    {
+        foreach (NoiseLayer layer in noiseLayers)
+        {
+            NoiseS3D.octaves = layer.octaves;
+            float[] noiseValues = NoiseS3D.NoiseArrayGPU(verticies, layer.perlinSize);
+
+            ComputeBuffer verticiesBuffer = new ComputeBuffer(verticies.Length, sizeof(float) * 3);
+            ComputeBuffer noiseValuesBuffer = new ComputeBuffer(noiseValues.Length, sizeof(float));           
+            ComputeBuffer bakedCurveDataBuffer = new ComputeBuffer(layer.bakedCurveData.Length, sizeof(float));
+
+            verticiesBuffer.SetData(verticies);
+            noiseValuesBuffer.SetData(noiseValues);
+            bakedCurveDataBuffer.SetData(layer.bakedCurveData);
+
+            int index = calcShader.FindKernel("AplNoise");
+
+            calcShader.SetBuffer(index, "verticies", verticiesBuffer);
+            calcShader.SetBuffer(index, "noiseValues", noiseValuesBuffer);
+            calcShader.SetBuffer(index, "bakedCurveValues", bakedCurveDataBuffer);
+
+            calcShader.SetFloat("sphereCenterX", sphereCenterPos.x);
+            calcShader.SetFloat("sphereCenterY", sphereCenterPos.y);
+            calcShader.SetFloat("sphereCenterZ", sphereCenterPos.z);
+
+            calcShader.SetFloat("noiseCurveBakeSize", (float)noiseCurveBakeSize);
+            calcShader.SetFloat("noiseAmount", layer.perlinAmount);
+
+            calcShader.Dispatch(index, verticies.Length / 100 + 1, 1, 1);
+
+            verticiesBuffer.GetData(verticies);
+
+            verticiesBuffer.Release();
+            noiseValuesBuffer.Release();
+            bakedCurveDataBuffer.Release();;
+
+            /*
+            for (int v = 0; v < verticies.Length; v++)
+            {
+                Vector3 vertLocalPos = verticies[v];
+                Vector3 direToCenter = (sphereCenterPos - vertLocalPos).normalized;
+
+                verticies[v] = verticies[v] - direToCenter * layer.curve.Evaluate(noiseValues[v]) * layer.perlinAmount;
+                //print(noiseValues[v]);
+            }*/
+
+        }
+    }
+
+    private Mesh generateMesh(ref Vector3[] verticies, ref int[] triangles)
+    {
+        Mesh mesh = myRenderObject.GetComponent<MeshFilter>().mesh;
+        mesh.Clear();
+
+        // Without the limit is at 256^2 verticies
+        mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+
+        mesh.vertices = verticies;
+        mesh.triangles = triangles;
+
+        mesh.RecalculateNormals();
+
+        return mesh;
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.yellow;
+        Gizmos.DrawWireSphere(sphereCenterPos + transform.position, planetSize / 2 + averagePerlinHeight);
+    }
+
+}

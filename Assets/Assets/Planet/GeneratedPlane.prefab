@@ -1,0 +1,320 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3871253635830122019
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4172630233611067134}
+  - component: {fileID: 8904582762178889368}
+  - component: {fileID: 352803085785776197}
+  m_Layer: 0
+  m_Name: PlaneRenderer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4172630233611067134
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3871253635830122019}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4859534509381248792}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &8904582762178889368
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3871253635830122019}
+  m_Mesh: {fileID: 0}
+--- !u!23 &352803085785776197
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3871253635830122019}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 09a7aa11fee365f43adc28027fec2bd5, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &5392762259219421383
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4859534509381248792}
+  - component: {fileID: 5820279571794742673}
+  m_Layer: 0
+  m_Name: GeneratedPlane
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4859534509381248792
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5392762259219421383}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4172630233611067134}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5820279571794742673
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5392762259219421383}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a68dfc293eeea774098221e1696ab63d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  verticiesPerRow: 256
+  verticiesDistance: 0.5
+  sphereCenterPos: {x: 0, y: 0, z: 0}
+  distanceToSphereCenter: 80
+  toSphere: 0
+  noiseLayers:
+  - perlinSize: 0.001
+    perlinAmount: 500
+    curve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0.0089969635
+        value: 0.007310301
+        inSlope: -0.2014545
+        outSlope: -0.2014545
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.04394191
+        outWeight: 0.55590814
+      - serializedVersion: 3
+        time: 0.56555814
+        value: 0.16075051
+        inSlope: 1.3490022
+        outSlope: 1.3490022
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.5353752
+      - serializedVersion: 3
+        time: 0.6510733
+        value: 0.60767627
+        inSlope: 2.5760396
+        outSlope: 2.5760396
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.3240629
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.6856999
+        value: 0.70092493
+        inSlope: -0.08795921
+        outSlope: -0.08795921
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.47217992
+      - serializedVersion: 3
+        time: 0.7713233
+        value: 0.5444918
+        inSlope: 3.0353959
+        outSlope: 3.0353959
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.81413466
+        value: 0.9887286
+        inSlope: 0.49028322
+        outSlope: 0.49028322
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.75254315
+        outWeight: 0.40717638
+      - serializedVersion: 3
+        time: 0.90806645
+        value: 0.88005674
+        inSlope: -1.5406042
+        outSlope: -1.5406042
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.17917544
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1.002664
+        value: 0.67161816
+        inSlope: -0.9014037
+        outSlope: -0.9014037
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.8656284
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - perlinSize: 0.01
+    perlinAmount: 39
+    curve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0.004032135
+        value: 0.42216873
+        inSlope: 0.028795093
+        outSlope: 0.028795093
+        tangentMode: 34
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.65456
+        value: 0.44090074
+        inSlope: -2.7649398
+        outSlope: -2.7649398
+        tangentMode: 34
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.71775705
+        value: 0.08960909
+        inSlope: -5.558675
+        outSlope: -5.558675
+        tangentMode: 34
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  - perlinSize: 2
+    perlinAmount: 0.4
+    curve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0.75522244
+        outSlope: 0.75522244
+        tangentMode: 34
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.72788197
+        value: 0.5497128
+        inSlope: 0.6167238
+        outSlope: 0.6167238
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.20465194
+      - serializedVersion: 3
+        time: 1.0067178
+        value: 0.85377276
+        inSlope: 1.0904623
+        outSlope: 1.0904623
+        tangentMode: 34
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+  noisePos: {x: 0, y: 0, z: 0}
+  minHeight: 0
+  maxHeight: 150
+  colorGradient:
+    serializedVersion: 2
+    key0: {r: 0.09433961, g: 0.057684947, b: 0.032484863, a: 1}
+    key1: {r: 0.18090323, g: 0.05873977, b: 0.2264151, a: 1}
+    key2: {r: 0.066037714, g: 0.066037714, b: 0.066037714, a: 0}
+    key3: {r: 0, g: 0, b: 0, a: 0}
+    key4: {r: 0, g: 0, b: 0, a: 0}
+    key5: {r: 0, g: 0, b: 0, a: 0}
+    key6: {r: 0, g: 0, b: 0, a: 0}
+    key7: {r: 0, g: 0, b: 0, a: 0}
+    ctime0: 9059
+    ctime1: 29105
+    ctime2: 51657
+    ctime3: 0
+    ctime4: 0
+    ctime5: 0
+    ctime6: 0
+    ctime7: 0
+    atime0: 0
+    atime1: 65535
+    atime2: 0
+    atime3: 0
+    atime4: 0
+    atime5: 0
+    atime6: 0
+    atime7: 0
+    m_Mode: 0
+    m_ColorSpace: -1
+    m_NumColorKeys: 3
+    m_NumAlphaKeys: 2
+  myRenderObject: {fileID: 3871253635830122019}
