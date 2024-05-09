@@ -1,7 +1,8 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting;
+using Unity.VisualScripting.FullSerializer;
+using UnityEditor.PackageManager.Requests;
 using UnityEngine;
 
 public class CubespherePlanetGenerator : MonoBehaviour
@@ -32,7 +33,6 @@ public class CubespherePlanetGenerator : MonoBehaviour
     [SerializeField] private Transform lodPos;
 
     [Header("References")]
-    [SerializeField] private GameObject myRenderObject;
     [SerializeField] private ComputeShader calcShader;
 
     private Vector3 sphereCenterPos;
@@ -46,7 +46,9 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     private List<GameObject> activeIngameChunks = new List<GameObject>();
     private List<GameObject> reusedIngameChunks = new List<GameObject>();
+    private List<GameObject> inactiveChunks = new List<GameObject>();
 
+    private bool generationInProcess = false;
 
     [System.Serializable]
     public struct NoiseLayer {
@@ -107,7 +109,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
     private void FixedUpdate()
     {
         recalculateData();
-        StartCoroutine(startGenerator());
+        if (generationInProcess == false) StartCoroutine(startGenerator());
 
         if (Input.GetKey(KeyCode.R))
         {
@@ -170,11 +172,18 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     public IEnumerator startGenerator()
     {
+        if(generationInProcess) yield break;
+        generationInProcess = true;
+
         // Quadtree(s) generation
         // There will be ever 6 quadtree in the Array
         Quadtree[] quadtrees = generateQuadtrees();
 
-        if (checkIfGenerationIsNeeded() == false) yield break;
+        if (checkIfGenerationIsNeeded() == false)
+        {
+            generationInProcess = false;
+            yield break;
+        }
         print(activeQuadtreeString);
 
         int chunksAmount = 0;
@@ -217,8 +226,10 @@ public class CubespherePlanetGenerator : MonoBehaviour
         }*/
 
         yield return new WaitForEndOfFrame();
-        //myRenderObject.GetComponent<MeshFilter>().mesh = generateMesh(ref verticies, ref triangles);
+        processChunkMangement();
         generateFinalChunks(ref generatedChunksData);
+
+        generationInProcess = false;
     }
 
     private bool checkIfGenerationIsNeeded()
@@ -276,7 +287,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
             activeChunk.size);
 
         if(!newChunksNeeded || activeChunk.depth >= maxLODdepth) { 
-            String activeChunkName = planetName + "#" + sideIndex + "x:" + activeChunk.localPos.x + "y:" + activeChunk.localPos.y + "s:" + activeChunk.size;
+            String activeChunkName = planetName + "#" + sideIndex + "x:" + activeChunk.localPos.x + "y:" + activeChunk.localPos.y + "z:" + activeChunk.localPos.z + "s:" + activeChunk.size;
             activeChunk.chunkName = activeChunkName;
             quadtreeString += activeChunkName;
 
@@ -602,9 +613,16 @@ public class CubespherePlanetGenerator : MonoBehaviour
         return mesh;
     }
 
-    private Mesh modifyMesh(ref Vector3[] verticies, ref int[] triangles)
+    private void modifyMesh(ref Mesh targetMesh, ref Vector3[] verticies, ref int[] triangles)
     {
-        return null;
+        targetMesh.Clear();
+
+        targetMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+
+        targetMesh.vertices = verticies;
+        targetMesh.triangles = triangles;
+
+        targetMesh.RecalculateNormals();
     }
 
     private void generateFinalChunks(ref GeneratedChunk[] generatedChunksData)
@@ -613,14 +631,60 @@ public class CubespherePlanetGenerator : MonoBehaviour
         {
             if (generatedChunksData[i].generationNeeded == false) continue;
 
-            GameObject newChunk = new GameObject();
-            newChunk.transform.position = transform.position;
+            GameObject activeChunk = getInactiveOrCreateNewChunk();
+            Mesh activeChunkMesh = activeChunk.GetComponent<MeshFilter>().mesh;
+            modifyMesh(ref activeChunkMesh, ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData);
 
-            newChunk.AddComponent<MeshFilter>();
-            newChunk.AddComponent<MeshRenderer>();
-
-            newChunk.GetComponent<MeshFilter>().mesh = generateMesh(ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData);
+            activeChunk.name = generatedChunksData[i].chunkName;
         }
+    }
+
+    private GameObject getInactiveOrCreateNewChunk()
+    {
+        if(inactiveChunks.Count > 0)
+        {
+            GameObject happyChunk = inactiveChunks[0];
+            inactiveChunks.Remove(happyChunk);
+            activeIngameChunks.Add(happyChunk);
+
+            happyChunk.SetActive(true);
+            return happyChunk;
+        }
+
+        GameObject newChunk = new GameObject();
+        newChunk.transform.parent = transform;
+        newChunk.transform.localPosition = Vector3.zero;
+
+        newChunk.AddComponent<MeshFilter>();
+        newChunk.AddComponent<MeshRenderer>();
+
+        newChunk.GetComponent<MeshFilter>().mesh = new Mesh();
+
+        activeIngameChunks.Add(newChunk);
+        return newChunk;
+    }
+
+
+    private void processChunkMangement()
+    {
+        List<GameObject> unresuedChunks = new List<GameObject>();
+
+        foreach (GameObject chunk in activeIngameChunks)
+        {
+            if(reusedIngameChunks.Contains(chunk) == false)
+            {
+                unresuedChunks.Add(chunk);
+            }
+        }
+
+        foreach (GameObject chunk in unresuedChunks)
+        {
+            chunk.SetActive(false);
+            inactiveChunks.Add(chunk);
+            activeIngameChunks.Remove(chunk);
+        }
+
+        reusedIngameChunks.Clear();
     }
 
     private void OnDrawGizmosSelected()
