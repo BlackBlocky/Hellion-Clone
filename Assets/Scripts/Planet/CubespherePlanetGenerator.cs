@@ -89,15 +89,19 @@ public class CubespherePlanetGenerator : MonoBehaviour
         }
     }
 
-    private struct generatedChunk // This Chunk is storeing generated Data
+    private struct GeneratedChunk // This Chunk is storeing generated Data
     {
         public bool generationNeeded; 
 
         public String chunkName;
         public Vector3 localPos;
+        public Vector3 quadtreeRootPos;
+        public float size;
 
         public Vector3[] verticiesData;
         public int[] triangleData;
+
+        public int sideIndex;
     }
 
     private void FixedUpdate()
@@ -180,20 +184,20 @@ public class CubespherePlanetGenerator : MonoBehaviour
         }
 
         // Setting up the Chunks that needed to be generated
-        generatedChunk[] generatedChunksData = setupGeneratedChunksArray(ref quadtrees, chunksAmount);
+        GeneratedChunk[] generatedChunksData = setupGeneratedChunksArray(ref quadtrees, chunksAmount);
 
         // Generation of the Planet
         yield return new WaitForEndOfFrame();
-        Vector3[] verticies = generateVerticies(ref quadtrees, ref generatedChunksData, chunksAmount);
+        generateVerticies(ref generatedChunksData);
 
         yield return new WaitForEndOfFrame();
-        if (toSphere) turnToSphere(ref verticies);
+        //if (toSphere) turnToSphere(ref verticies);
 
         yield return new WaitForEndOfFrame();
-        applyNoise(ref verticies);
+        //applyNoise(ref verticies);
 
         yield return new WaitForEndOfFrame();
-        int[] triangles = generateTriangles(ref verticies, chunksAmount, ref quadtrees);
+        generateTriangles(ref generatedChunksData);
 
         /*
         int i = 0;
@@ -213,7 +217,8 @@ public class CubespherePlanetGenerator : MonoBehaviour
         }*/
 
         yield return new WaitForEndOfFrame();
-        myRenderObject.GetComponent<MeshFilter>().mesh = generateMesh(ref verticies, ref triangles);
+        //myRenderObject.GetComponent<MeshFilter>().mesh = generateMesh(ref verticies, ref triangles);
+        generateFinalChunks(ref generatedChunksData);
     }
 
     private bool checkIfGenerationIsNeeded()
@@ -369,9 +374,9 @@ public class CubespherePlanetGenerator : MonoBehaviour
     }
 
 
-    private generatedChunk[] setupGeneratedChunksArray(ref Quadtree[] allQuadtrees, int chunksAmount)
+    private GeneratedChunk[] setupGeneratedChunksArray(ref Quadtree[] allQuadtrees, int chunksAmount)
     {
-        generatedChunk[] generatedChunksData = new generatedChunk[chunksAmount];
+        GeneratedChunk[] generatedChunksData = new GeneratedChunk[chunksAmount];
 
         int activeIndex = 0;
         for(int i = 0; i < allQuadtrees.Length; i++)
@@ -388,7 +393,10 @@ public class CubespherePlanetGenerator : MonoBehaviour
                 generatedChunksData[activeIndex].chunkName = chunk.chunkName;
                 generatedChunksData[activeIndex].localPos = chunk.localPos;
                 generatedChunksData[activeIndex].verticiesData = new Vector3[verticiesPerRow * verticiesPerRow];
-                generatedChunksData[activeIndex].triangleData = new int[10];
+                generatedChunksData[activeIndex].triangleData = new int[(verticiesPerRow * verticiesPerRow - verticiesPerRow - 1) * 6];
+                generatedChunksData[activeIndex].sideIndex = i;
+                generatedChunksData[activeIndex].size = chunk.size;
+                generatedChunksData[activeIndex].quadtreeRootPos = allQuadtrees[i].localPos;
 
                 activeIndex++;
             }
@@ -410,10 +418,8 @@ public class CubespherePlanetGenerator : MonoBehaviour
         return false;
     }
 
-    private Vector3[] generateVerticies(ref Quadtree[] quadtrees, ref generatedChunk[] generatedChunksData, int chunksAmount)
+    private void generateVerticies(ref GeneratedChunk[] generatedChunksData)
     {
-        Vector3[] verticies = new Vector3[verticiesPerRow * verticiesPerRow * chunksAmount];
-
         /*
         Vector3[] verticyOffsets = new Vector3[]
         {
@@ -426,104 +432,90 @@ public class CubespherePlanetGenerator : MonoBehaviour
         };
         */
 
-        int activeIndex = 0;
-        for (int i = 0; i < quadtrees.Length; i++)
+        foreach (GeneratedChunk generatedChunk in generatedChunksData)
         {
-            foreach(Chunk activeChunk in quadtrees[i].chunks)
-            {
-                float verticiesDistance = (float)activeChunk.size / ((float)verticiesPerRow - 1);
+            if (generatedChunk.generationNeeded == false) continue;
 
-                if (i == 0 || i == 5) // Top and Down
-                {
-                    for (int x = 0; x < verticiesPerRow; x++)
-                    {
-                        for (int z = 0; z < verticiesPerRow; z++)
-                        {
-                            verticies[activeIndex] = new Vector3(x * verticiesDistance, 0, z * verticiesDistance) + quadtrees[i].localPos + activeChunk.localPos;
-                            activeIndex++;
-                        }
-                    }
-                }
-                else if (i == 2 || i == 3) // x Sides
-                {
-                    for (int x = 0; x < verticiesPerRow; x++)
-                    {
-                        for (int y = 0; y < verticiesPerRow; y++)
-                        {
-                            verticies[activeIndex] = new Vector3(x * verticiesDistance, y * verticiesDistance, 0) + quadtrees[i].localPos + activeChunk.localPos;
-                            activeIndex++;
-                        }
-                    }
-                }
-                else // z sides
+            float verticiesDistance = (float)generatedChunk.size / ((float)verticiesPerRow - 1);
+
+            if (generatedChunk.sideIndex == 0 || generatedChunk.sideIndex == 5) // Top and Down
+            {
+                int activeIndex = 0;
+                for (int x = 0; x < verticiesPerRow; x++)
                 {
                     for (int z = 0; z < verticiesPerRow; z++)
                     {
-                        for (int y = 0; y < verticiesPerRow; y++)
-                        {
-                            verticies[activeIndex] = new Vector3(0, y * verticiesDistance, z * verticiesDistance) + quadtrees[i].localPos + activeChunk.localPos;
-                            activeIndex++;
-                        }
+                        generatedChunk.verticiesData[activeIndex] = new Vector3(x * verticiesDistance, 0, z * verticiesDistance) + generatedChunk.quadtreeRootPos + generatedChunk.localPos;
+                        activeIndex++;
                     }
                 }
-            }          
+            }
+            else if (generatedChunk.sideIndex == 2 || generatedChunk.sideIndex == 3) // x Sides
+            {
+                int activeIndex = 0;
+                for (int x = 0; x < verticiesPerRow; x++)
+                {
+                    for (int y = 0; y < verticiesPerRow; y++)
+                    {
+                        generatedChunk.verticiesData[activeIndex] = new Vector3(x * verticiesDistance, y * verticiesDistance, 0) + generatedChunk.quadtreeRootPos + generatedChunk.localPos;
+                        activeIndex++;
+                    }
+                }
+            }
+            else // z sides
+            {
+                int activeIndex = 0;
+                for (int z = 0; z < verticiesPerRow; z++)
+                {
+                    for (int y = 0; y < verticiesPerRow; y++)
+                    {
+                        generatedChunk.verticiesData[activeIndex] = new Vector3(0, y * verticiesDistance, z * verticiesDistance) + generatedChunk.quadtreeRootPos + generatedChunk.localPos;
+                        activeIndex++;
+                    }
+                }
+            }
         }
-        
-
-        return verticies;
     }
 
-    private int[] generateTriangles(ref Vector3[] verticies, int chunksAmount, ref Quadtree[] quadtrees)
+    private void generateTriangles(ref GeneratedChunk[] generatedChunksData)
     {
-        int[] triangles = new int[(verticies.Length - verticiesPerRow - 1) * 6];
+        int verticiesPerChunk = verticiesPerRow * verticiesPerRow;
 
-        int verticiesPerSide = verticiesPerRow * verticiesPerRow;
-
-        int activeChunkIndex = 0;
-        int activeIndex = 0;
-        for (int i = 0; i < quadtrees.Length; i++)
+        foreach (GeneratedChunk generatedChunk in generatedChunksData)
         {
-            
-            bool doClockwise = !(i == 2 || i == 4 || i == 5);
-            //print(doClockwise);
+            if (generatedChunk.generationNeeded == false) continue;
 
-            foreach (Chunk activeChunk in quadtrees[i].chunks)
+            bool doClockwise = !(generatedChunk.sideIndex == 2 || generatedChunk.sideIndex == 4 || generatedChunk.sideIndex == 5);
+            int activeIndex = 0;
+
+            for (int v = 0; v < verticiesPerChunk - verticiesPerRow - 1; v++)
             {
-                int activeVertIndexOffset = verticiesPerSide * activeChunkIndex;
+                if ((v + 1) % verticiesPerRow == 0) continue; // Last Vert on Row to up
 
-                for (int v = 0; v < verticiesPerSide - verticiesPerRow - 1; v++)
+                if (doClockwise)
                 {
-                    if ((v + 1) % verticiesPerRow == 0) continue; // Last Vert on Row to up
-                    
-                    if (doClockwise)
-                    {
-                        triangles[activeIndex] = v + 1 + activeVertIndexOffset;
-                        triangles[activeIndex + 1] = v + verticiesPerRow + activeVertIndexOffset;
-                        triangles[activeIndex + 2] = v + activeVertIndexOffset;
+                    generatedChunk.triangleData[activeIndex] = v + 1;
+                    generatedChunk.triangleData[activeIndex + 1] = v + verticiesPerRow;
+                    generatedChunk.triangleData[activeIndex + 2] = v;
 
-                        triangles[activeIndex + 3] = v + 1 + activeVertIndexOffset;
-                        triangles[activeIndex + 4] = v + verticiesPerRow + 1 + activeVertIndexOffset;
-                        triangles[activeIndex + 5] = v + verticiesPerRow + activeVertIndexOffset;
-                    }
-                    else
-                    {
-                        triangles[activeIndex] = v + 1 + activeVertIndexOffset;
-                        triangles[activeIndex + 1] = v + activeVertIndexOffset;
-                        triangles[activeIndex + 2] = v + verticiesPerRow + activeVertIndexOffset;
+                    generatedChunk.triangleData[activeIndex + 3] = v + 1;
+                    generatedChunk.triangleData[activeIndex + 4] = v + verticiesPerRow + 1;
+                    generatedChunk.triangleData[activeIndex + 5] = v + verticiesPerRow;
+                }
+                else
+                {
+                    generatedChunk.triangleData[activeIndex] = v + 1;
+                    generatedChunk.triangleData[activeIndex + 1] = v;
+                    generatedChunk.triangleData[activeIndex + 2] = v + verticiesPerRow;
 
-                        triangles[activeIndex + 3] = v + 1 + activeVertIndexOffset;
-                        triangles[activeIndex + 4] = v + verticiesPerRow + activeVertIndexOffset;
-                        triangles[activeIndex + 5] = v + verticiesPerRow + 1 + activeVertIndexOffset;
-                    }
-
-                    activeIndex += 6;
+                    generatedChunk.triangleData[activeIndex + 3] = v + 1;
+                    generatedChunk.triangleData[activeIndex + 4] = v + verticiesPerRow;
+                    generatedChunk.triangleData[activeIndex + 5] = v + verticiesPerRow + 1;
                 }
 
-                activeChunkIndex++;
-            }          
-        }    
-
-        return triangles;
+                activeIndex += 6;
+            }
+        }
     }
 
     private void turnToSphere(ref Vector3[] verticies)
@@ -597,8 +589,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     private Mesh generateMesh(ref Vector3[] verticies, ref int[] triangles)
     {
-        Mesh mesh = myRenderObject.GetComponent<MeshFilter>().mesh;
-        mesh.Clear();
+        Mesh mesh = new Mesh();
 
         // Without the limit is at 256^2 verticies
         mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -609,6 +600,27 @@ public class CubespherePlanetGenerator : MonoBehaviour
         mesh.RecalculateNormals();
 
         return mesh;
+    }
+
+    private Mesh modifyMesh(ref Vector3[] verticies, ref int[] triangles)
+    {
+        return null;
+    }
+
+    private void generateFinalChunks(ref GeneratedChunk[] generatedChunksData)
+    {
+        for (int i = 0; i < generatedChunksData.Length; i++)
+        {
+            if (generatedChunksData[i].generationNeeded == false) continue;
+
+            GameObject newChunk = new GameObject();
+            newChunk.transform.position = transform.position;
+
+            newChunk.AddComponent<MeshFilter>();
+            newChunk.AddComponent<MeshRenderer>();
+
+            newChunk.GetComponent<MeshFilter>().mesh = generateMesh(ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData);
+        }
     }
 
     private void OnDrawGizmosSelected()

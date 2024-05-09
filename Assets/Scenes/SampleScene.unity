@@ -589,6 +589,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   verticiesPerRow: 32
   planetSize: 10000
+  planetName: 
   toSphere: 1
   noiseLayers:
   - perlinSize: 0.00008
@@ -1043,7 +1044,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   verticiesPerRow: 16
   planetSize: 300
-  toSphere: 1
+  planetName: 
+  toSphere: 0
   noiseLayers:
   - perlinSize: 0.01
     perlinAmount: 20
