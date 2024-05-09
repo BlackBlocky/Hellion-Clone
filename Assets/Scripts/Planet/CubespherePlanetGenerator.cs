@@ -1,8 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
+using Unity.VisualScripting;
 using UnityEngine;
 
 public class CubespherePlanetGenerator : MonoBehaviour
@@ -10,6 +9,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
     [Header("Planet Settings")]
     [SerializeField] private int verticiesPerRow = 64;
     [SerializeField] private int planetSize;
+    [SerializeField] private String planetName;
 
     [Header("Sphere")]    
     [SerializeField] private bool toSphere = true;
@@ -43,6 +43,11 @@ public class CubespherePlanetGenerator : MonoBehaviour
     private String activeQuadtreeString;
     private String lastQuadtreeString;
 
+
+    private List<GameObject> activeIngameChunks = new List<GameObject>();
+    private List<GameObject> reusedIngameChunks = new List<GameObject>();
+
+
     [System.Serializable]
     public struct NoiseLayer {
         public float perlinSize;
@@ -66,8 +71,10 @@ public class CubespherePlanetGenerator : MonoBehaviour
         }
     }
 
-    private struct Chunk
+    private struct Chunk // This Chunk is going to be used for the Quadtree Generation
     {
+        public String chunkName;
+
         public Vector3 localPos;
         public float size;
         public int depth;
@@ -80,6 +87,17 @@ public class CubespherePlanetGenerator : MonoBehaviour
             chunk.depth = cdepth;
             return chunk;
         }
+    }
+
+    private struct generatedChunk // This Chunk is storeing generated Data
+    {
+        public bool generationNeeded; 
+
+        public String chunkName;
+        public Vector3 localPos;
+
+        public Vector3[] verticiesData;
+        public int[] triangleData;
     }
 
     private void FixedUpdate()
@@ -148,6 +166,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     public IEnumerator startGenerator()
     {
+        // Quadtree(s) generation
         // There will be ever 6 quadtree in the Array
         Quadtree[] quadtrees = generateQuadtrees();
 
@@ -160,8 +179,12 @@ public class CubespherePlanetGenerator : MonoBehaviour
             chunksAmount += quadtree.chunks.Length;
         }
 
+        // Setting up the Chunks that needed to be generated
+        generatedChunk[] generatedChunksData = setupGeneratedChunksArray(ref quadtrees, chunksAmount);
+
+        // Generation of the Planet
         yield return new WaitForEndOfFrame();
-        Vector3[] verticies = generateVerticies(ref quadtrees, chunksAmount);
+        Vector3[] verticies = generateVerticies(ref quadtrees, ref generatedChunksData, chunksAmount);
 
         yield return new WaitForEndOfFrame();
         if (toSphere) turnToSphere(ref verticies);
@@ -248,8 +271,11 @@ public class CubespherePlanetGenerator : MonoBehaviour
             activeChunk.size);
 
         if(!newChunksNeeded || activeChunk.depth >= maxLODdepth) { 
-            neededChunks.Add(activeChunk);
-            quadtreeString += "#" + sideIndex + "x:" + activeChunk.localPos.x + "y:" + activeChunk.localPos.y;
+            String activeChunkName = planetName + "#" + sideIndex + "x:" + activeChunk.localPos.x + "y:" + activeChunk.localPos.y + "s:" + activeChunk.size;
+            activeChunk.chunkName = activeChunkName;
+            quadtreeString += activeChunkName;
+
+            neededChunks.Add(activeChunk);          
             return;
         }
 
@@ -343,7 +369,48 @@ public class CubespherePlanetGenerator : MonoBehaviour
     }
 
 
-    private Vector3[] generateVerticies(ref Quadtree[] quadtrees, int chunksAmount)
+    private generatedChunk[] setupGeneratedChunksArray(ref Quadtree[] allQuadtrees, int chunksAmount)
+    {
+        generatedChunk[] generatedChunksData = new generatedChunk[chunksAmount];
+
+        int activeIndex = 0;
+        for(int i = 0; i < allQuadtrees.Length; i++)
+        {
+            foreach(Chunk chunk in allQuadtrees[i].chunks)
+            {
+                bool chunkAlreadyExists = doChunkWithNameExists(chunk.chunkName);
+                if(chunkAlreadyExists) {
+                    generatedChunksData[activeIndex].generationNeeded = false;
+                    continue;
+                }
+
+                generatedChunksData[activeIndex].generationNeeded = true;
+                generatedChunksData[activeIndex].chunkName = chunk.chunkName;
+                generatedChunksData[activeIndex].localPos = chunk.localPos;
+                generatedChunksData[activeIndex].verticiesData = new Vector3[verticiesPerRow * verticiesPerRow];
+                generatedChunksData[activeIndex].triangleData = new int[10];
+
+                activeIndex++;
+            }
+        }
+
+        return generatedChunksData;
+    }
+    private bool doChunkWithNameExists(String checkName)
+    {
+        foreach(GameObject chunk in activeIngameChunks)
+        {
+            if(chunk.name.Equals(checkName))
+            {
+                reusedIngameChunks.Add(chunk);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private Vector3[] generateVerticies(ref Quadtree[] quadtrees, ref generatedChunk[] generatedChunksData, int chunksAmount)
     {
         Vector3[] verticies = new Vector3[verticiesPerRow * verticiesPerRow * chunksAmount];
 
