@@ -14,11 +14,6 @@ RWStructuredBuffer<float> bakedCurveValues;
 float noiseCurveBakeSize;
 float noiseAmount;
 
-
-float worldOffsetX;
-float worldOffsetY;
-float worldOffsetZ;
-
 float sphereCenterX;
 float sphereCenterY;
 float sphereCenterZ;

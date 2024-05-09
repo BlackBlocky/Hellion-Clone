@@ -1,8 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting.FullSerializer;
-using UnityEditor.PackageManager.Requests;
 using UnityEngine;
 
 public class CubespherePlanetGenerator : MonoBehaviour
@@ -33,6 +31,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
     [SerializeField] private Transform lodPos;
 
     [Header("References")]
+    [SerializeField] private Material planetMaterial;
     [SerializeField] private ComputeShader calcShader;
 
     private Vector3 sphereCenterPos;
@@ -200,10 +199,10 @@ public class CubespherePlanetGenerator : MonoBehaviour
         generateVerticies(ref generatedChunksData);
 
         yield return new WaitForEndOfFrame();
-        //if (toSphere) turnToSphere(ref verticies);
+        if (toSphere) turnToSphere(ref generatedChunksData);
 
         yield return new WaitForEndOfFrame();
-        //applyNoise(ref verticies);
+        applyNoise(ref generatedChunksData);
 
         yield return new WaitForEndOfFrame();
         generateTriangles(ref generatedChunksData);
@@ -529,73 +528,74 @@ public class CubespherePlanetGenerator : MonoBehaviour
         }
     }
 
-    private void turnToSphere(ref Vector3[] verticies)
+    private void turnToSphere(ref GeneratedChunk[] generatedChunksData)
     {
-        ComputeBuffer verticiesBuffer = new ComputeBuffer(verticies.Length, sizeof(float) * 3);
-        verticiesBuffer.SetData(verticies);
-
-        int index = calcShader.FindKernel("GenSphere");
-        calcShader.SetBuffer(index, "verticies", verticiesBuffer);
+        ComputeBuffer verticiesBuffer = new ComputeBuffer(verticiesPerRow * verticiesPerRow, sizeof(float) * 3);
 
         calcShader.SetFloat("sphereCenterX", sphereCenterPos.x);
         calcShader.SetFloat("sphereCenterY", sphereCenterPos.y);
         calcShader.SetFloat("sphereCenterZ", sphereCenterPos.z);
 
-        calcShader.SetFloat("distanceToSphereCenter", distanceToSphereCenter);
+        foreach (GeneratedChunk generatedChunk in generatedChunksData)
+        {
+            if (generatedChunk.generationNeeded == false) continue;
 
-        calcShader.Dispatch(index, verticies.Length / 100 + 1, 1, 1);
+            verticiesBuffer.SetData(generatedChunk.verticiesData);
 
-        verticiesBuffer.GetData(verticies);
+            int index = calcShader.FindKernel("GenSphere");
+            calcShader.SetBuffer(index, "verticies", verticiesBuffer);          
+
+            calcShader.SetFloat("distanceToSphereCenter", distanceToSphereCenter);
+
+            calcShader.Dispatch(index, generatedChunk.verticiesData.Length / 100 + 1, 1, 1);
+
+            verticiesBuffer.GetData(generatedChunk.verticiesData);            
+        }
+
         verticiesBuffer.Release();
     }
 
-    private void applyNoise(ref Vector3[] verticies)
+    private void applyNoise(ref GeneratedChunk[] generatedChunksData)
     {
-        foreach (NoiseLayer layer in noiseLayers)
+        foreach (GeneratedChunk generatedChunk in generatedChunksData)
         {
-            NoiseS3D.octaves = layer.octaves;
-            float[] noiseValues = NoiseS3D.NoiseArrayGPU(verticies, layer.perlinSize);
+            if (generatedChunk.generationNeeded == false) continue;
 
-            ComputeBuffer verticiesBuffer = new ComputeBuffer(verticies.Length, sizeof(float) * 3);
-            ComputeBuffer noiseValuesBuffer = new ComputeBuffer(noiseValues.Length, sizeof(float));           
-            ComputeBuffer bakedCurveDataBuffer = new ComputeBuffer(layer.bakedCurveData.Length, sizeof(float));
-
-            verticiesBuffer.SetData(verticies);
-            noiseValuesBuffer.SetData(noiseValues);
-            bakedCurveDataBuffer.SetData(layer.bakedCurveData);
-
-            int index = calcShader.FindKernel("AplNoise");
-
-            calcShader.SetBuffer(index, "verticies", verticiesBuffer);
-            calcShader.SetBuffer(index, "noiseValues", noiseValuesBuffer);
-            calcShader.SetBuffer(index, "bakedCurveValues", bakedCurveDataBuffer);
+            ComputeBuffer verticiesBuffer = new ComputeBuffer(verticiesPerRow * verticiesPerRow, sizeof(float) * 3);
+            ComputeBuffer noiseValuesBuffer = new ComputeBuffer(verticiesPerRow * verticiesPerRow, sizeof(float));
+            ComputeBuffer bakedCurveDataBuffer = new ComputeBuffer(noiseCurveBakeSize, sizeof(float));
 
             calcShader.SetFloat("sphereCenterX", sphereCenterPos.x);
             calcShader.SetFloat("sphereCenterY", sphereCenterPos.y);
             calcShader.SetFloat("sphereCenterZ", sphereCenterPos.z);
 
-            calcShader.SetFloat("noiseCurveBakeSize", (float)noiseCurveBakeSize);
-            calcShader.SetFloat("noiseAmount", layer.perlinAmount);
+            foreach (NoiseLayer layer in noiseLayers)
+            {
+                NoiseS3D.octaves = layer.octaves;
+                float[] noiseValues = NoiseS3D.NoiseArrayGPU(generatedChunk.verticiesData, layer.perlinSize);              
 
-            calcShader.Dispatch(index, verticies.Length / 100 + 1, 1, 1);
+                verticiesBuffer.SetData(generatedChunk.verticiesData);
+                noiseValuesBuffer.SetData(noiseValues);
+                bakedCurveDataBuffer.SetData(layer.bakedCurveData);
 
-            verticiesBuffer.GetData(verticies);
+                int index = calcShader.FindKernel("AplNoise");
+
+                calcShader.SetBuffer(index, "verticies", verticiesBuffer);
+                calcShader.SetBuffer(index, "noiseValues", noiseValuesBuffer);
+                calcShader.SetBuffer(index, "bakedCurveValues", bakedCurveDataBuffer);              
+
+                calcShader.SetFloat("noiseCurveBakeSize", (float)noiseCurveBakeSize);
+                calcShader.SetFloat("noiseAmount", layer.perlinAmount);
+
+                calcShader.Dispatch(index, generatedChunk.verticiesData.Length / 100 + 1, 1, 1);
+
+                verticiesBuffer.GetData(generatedChunk.verticiesData);               
+            }
 
             verticiesBuffer.Release();
             noiseValuesBuffer.Release();
-            bakedCurveDataBuffer.Release();;
-
-            /*
-            for (int v = 0; v < verticies.Length; v++)
-            {
-                Vector3 vertLocalPos = verticies[v];
-                Vector3 direToCenter = (sphereCenterPos - vertLocalPos).normalized;
-
-                verticies[v] = verticies[v] - direToCenter * layer.curve.Evaluate(noiseValues[v]) * layer.perlinAmount;
-                //print(noiseValues[v]);
-            }*/
-
-        }
+            bakedCurveDataBuffer.Release();
+        }      
     }
 
     private Mesh generateMesh(ref Vector3[] verticies, ref int[] triangles)
@@ -603,7 +603,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
         Mesh mesh = new Mesh();
 
         // Without the limit is at 256^2 verticies
-        mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        //mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
 
         mesh.vertices = verticies;
         mesh.triangles = triangles;
@@ -617,7 +617,8 @@ public class CubespherePlanetGenerator : MonoBehaviour
     {
         targetMesh.Clear();
 
-        targetMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        // Without the limit is at 256^2 verticies
+        //targetMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
 
         targetMesh.vertices = verticies;
         targetMesh.triangles = triangles;
@@ -659,6 +660,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
         newChunk.AddComponent<MeshRenderer>();
 
         newChunk.GetComponent<MeshFilter>().mesh = new Mesh();
+        newChunk.GetComponent<MeshRenderer>().material = planetMaterial;
 
         activeIngameChunks.Add(newChunk);
         return newChunk;
