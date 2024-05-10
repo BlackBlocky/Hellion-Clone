@@ -215,8 +215,8 @@ Camera:
     y: 0
     width: 1
     height: 1
-  near clip plane: 0.3
-  far clip plane: 100000000
+  near clip plane: 0.1
+  far clip plane: 100000
   field of view: 60
   orthographic: 0
   orthographic size: 5
@@ -694,8 +694,8 @@ MonoBehaviour:
   maxLODdepth: 5
   lodValue: 3
   lodPos: {fileID: 330585546}
-  planetMaterial: {fileID: -876546973899608171, guid: f66296f1f0a01004081de6c69cda06d1,
-    type: 3}
+  planetMaterial: {fileID: 2100000, guid: 09a7aa11fee365f43adc28027fec2bd5, type: 2}
+  uvScale: 0.1
   calcShader: {fileID: 7200000, guid: d671aa2f10a02cb44bebbd21c37141b0, type: 3}
   pos: {x: 0, y: 0, z: 0}
 --- !u!4 &910070141
@@ -1030,6 +1030,7 @@ MonoBehaviour:
   lodValue: 5
   lodPos: {fileID: 330585546}
   planetMaterial: {fileID: 2100000, guid: 09a7aa11fee365f43adc28027fec2bd5, type: 2}
+  uvScale: 1
   calcShader: {fileID: 7200000, guid: d671aa2f10a02cb44bebbd21c37141b0, type: 3}
   pos: {x: 0, y: 0, z: 0}
 --- !u!4 &1617177464

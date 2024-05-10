@@ -3,14 +3,13 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class CubespherePlanetGenerator : MonoBehaviour
-{
+public class CubespherePlanetGenerator : MonoBehaviour {
     [Header("Planet Settings")]
     [SerializeField] private int verticiesPerRow = 64;
     [SerializeField] private int planetSize;
     [SerializeField] private String planetName;
 
-    [Header("Sphere")]    
+    [Header("Sphere")]
     [SerializeField] private bool toSphere = true;
 
     [Header("Shape Settings")]
@@ -30,8 +29,11 @@ public class CubespherePlanetGenerator : MonoBehaviour
     [SerializeField] private float lodValue = 1.4f;
     [SerializeField] private Transform lodPos;
 
-    [Header("References")]
+    [Header("Texture")]
     [SerializeField] private Material planetMaterial;
+    [SerializeField] private float uvScale = 1.0f;
+
+    [Header("References")]   
     [SerializeField] private ComputeShader calcShader;
 
     private Vector3 sphereCenterPos;
@@ -59,8 +61,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
         [SerializeField] public float[] bakedCurveData;
     }
 
-    private struct Quadtree
-    {
+    private struct Quadtree {
         public Vector3 localPos;
         public Chunk[] chunks;
 
@@ -92,7 +93,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     private struct GeneratedChunk // This Chunk is storeing generated Data
     {
-        public bool generationNeeded; 
+        public bool generationNeeded;
 
         public String chunkName;
         public Vector3 localPos;
@@ -101,6 +102,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
         public Vector3[] verticiesData;
         public int[] triangleData;
+        public Vector2[] uvData;
 
         public int sideIndex;
     }
@@ -112,7 +114,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
         if (Input.GetKey(KeyCode.R))
         {
-            bakeNoiseLayerData();
+            regeneratePlanet();
         }
 
     }
@@ -123,6 +125,17 @@ public class CubespherePlanetGenerator : MonoBehaviour
     {
         recalculateData();
         bakeNoiseLayerData();
+        StartCoroutine(startGenerator());
+    }
+
+    public void regeneratePlanet()
+    {
+        recalculateData();
+        bakeNoiseLayerData();
+
+        processChunkMangement();
+        lastQuadtreeString = "RESET";
+
         StartCoroutine(startGenerator());
     }
 
@@ -137,7 +150,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
         float minPerlinHeight = 0;
         foreach (NoiseLayer layer in noiseLayers)
         {
-            if(layer.perlinAmount > 0)
+            if (layer.perlinAmount > 0)
             {
                 maxPerlinHeight += layer.perlinAmount;
             }
@@ -154,13 +167,13 @@ public class CubespherePlanetGenerator : MonoBehaviour
     {
         float stepSize = 1f / ((float)noiseCurveBakeSize - 1);
 
-        for(int layer = 0; layer < noiseLayers.Length; layer++)
+        for (int layer = 0; layer < noiseLayers.Length; layer++)
         {
             float activeCurvePos = 0f;
 
             noiseLayers[layer].bakedCurveData = new float[noiseCurveBakeSize];
 
-            for(int i = 0; i < noiseCurveBakeSize; i++)
+            for (int i = 0; i < noiseCurveBakeSize; i++)
             {
                 noiseLayers[layer].bakedCurveData[i] = noiseLayers[layer].curve.Evaluate(activeCurvePos);
                 activeCurvePos += stepSize;
@@ -171,7 +184,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     public IEnumerator startGenerator()
     {
-        if(generationInProcess) yield break;
+        if (generationInProcess) yield break;
         generationInProcess = true;
 
         // Quadtree(s) generation
@@ -262,7 +275,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
             if (!checkIfQuadtreeChildIsNeeded(quadtrees[i].localPos + transform.position +
                 getQuadtreeChunkOffset(planetSize, i), planetSize) || maxLODdepth <= 0)
             {
-                quadtrees[i].chunks = new Chunk[1] { Chunk.construct(Vector3.zero, planetSize, 0)};
+                quadtrees[i].chunks = new Chunk[1] { Chunk.construct(Vector3.zero, planetSize, 0) };
                 continue;
             }
 
@@ -285,17 +298,17 @@ public class CubespherePlanetGenerator : MonoBehaviour
             getQuadtreeChunkOffset(activeChunk.size, sideIndex),
             activeChunk.size);
 
-        if(!newChunksNeeded || activeChunk.depth >= maxLODdepth) { 
+        if (!newChunksNeeded || activeChunk.depth >= maxLODdepth) {
             String activeChunkName = planetName + "#" + sideIndex + "x:" + activeChunk.localPos.x + "y:" + activeChunk.localPos.y + "z:" + activeChunk.localPos.z + "s:" + activeChunk.size;
             activeChunk.chunkName = activeChunkName;
             quadtreeString += activeChunkName;
 
-            neededChunks.Add(activeChunk);          
+            neededChunks.Add(activeChunk);
             return;
         }
 
         Chunk[] childChunks = generateSplittedChunkChilds(activeChunk.localPos, activeChunk.size / 2, activeChunk.depth + 1, sideIndex);
-        foreach(Chunk chunk in childChunks)
+        foreach (Chunk chunk in childChunks)
         {
             recursiveQuadtreeChildGenerator(chunk, ref neededChunks, worldRootPos, sideIndex, ref quadtreeString);
         }
@@ -303,9 +316,9 @@ public class CubespherePlanetGenerator : MonoBehaviour
     private bool checkIfQuadtreeChildIsNeeded(Vector3 checkPos, float checkSize)
     {
         float splitDistance = (checkSize / 2) * lodValue;
-        float distanceToCheckPos = 0;  
+        float distanceToCheckPos = 0;
 
-        if(toSphere) {
+        if (toSphere) {
             distanceToCheckPos = Vector3.Distance(convertQuadtreeCheckPosToSpherespace(checkPos), lodPos.position);
             //GameObject s = GameObject.CreatePrimitive(PrimitiveType.Cube);
             //s.transform.position = convertQuadtreeCheckPosToSpherespace(checkPos);
@@ -314,7 +327,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
             distanceToCheckPos = Vector3.Distance(checkPos, lodPos.position);
             //GameObject s = GameObject.CreatePrimitive(PrimitiveType.Cube);
             //s.transform.position = checkPos;
-        }    
+        }
 
         return (distanceToCheckPos <= splitDistance);
     }
@@ -389,12 +402,12 @@ public class CubespherePlanetGenerator : MonoBehaviour
         GeneratedChunk[] generatedChunksData = new GeneratedChunk[chunksAmount];
 
         int activeIndex = 0;
-        for(int i = 0; i < allQuadtrees.Length; i++)
+        for (int i = 0; i < allQuadtrees.Length; i++)
         {
-            foreach(Chunk chunk in allQuadtrees[i].chunks)
+            foreach (Chunk chunk in allQuadtrees[i].chunks)
             {
                 bool chunkAlreadyExists = doChunkWithNameExists(chunk.chunkName);
-                if(chunkAlreadyExists) {
+                if (chunkAlreadyExists) {
                     generatedChunksData[activeIndex].generationNeeded = false;
                     continue;
                 }
@@ -407,6 +420,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
                 generatedChunksData[activeIndex].sideIndex = i;
                 generatedChunksData[activeIndex].size = chunk.size;
                 generatedChunksData[activeIndex].quadtreeRootPos = allQuadtrees[i].localPos;
+                generatedChunksData[activeIndex].uvData = new Vector2[verticiesPerRow * verticiesPerRow];
 
                 activeIndex++;
             }
@@ -416,9 +430,9 @@ public class CubespherePlanetGenerator : MonoBehaviour
     }
     private bool doChunkWithNameExists(String checkName)
     {
-        foreach(GameObject chunk in activeIngameChunks)
+        foreach (GameObject chunk in activeIngameChunks)
         {
-            if(chunk.name.Equals(checkName))
+            if (chunk.name.Equals(checkName))
             {
                 reusedIngameChunks.Add(chunk);
                 return true;
@@ -430,6 +444,8 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
     private void generateVerticies(ref GeneratedChunk[] generatedChunksData)
     {
+        // Note: Also calculate the UVs, beacuse in one go is more performent i guess
+
         /*
         Vector3[] verticyOffsets = new Vector3[]
         {
@@ -456,6 +472,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
                     for (int z = 0; z < verticiesPerRow; z++)
                     {
                         generatedChunk.verticiesData[activeIndex] = new Vector3(x * verticiesDistance, 0, z * verticiesDistance) + generatedChunk.quadtreeRootPos + generatedChunk.localPos;
+                        generatedChunk.uvData[activeIndex] = new Vector2(generatedChunk.verticiesData[activeIndex].x * uvScale, generatedChunk.verticiesData[activeIndex].z * uvScale);
                         activeIndex++;
                     }
                 }
@@ -468,6 +485,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
                     for (int y = 0; y < verticiesPerRow; y++)
                     {
                         generatedChunk.verticiesData[activeIndex] = new Vector3(x * verticiesDistance, y * verticiesDistance, 0) + generatedChunk.quadtreeRootPos + generatedChunk.localPos;
+                        generatedChunk.uvData[activeIndex] = new Vector2(generatedChunk.verticiesData[activeIndex].x * uvScale, generatedChunk.verticiesData[activeIndex].y * uvScale);
                         activeIndex++;
                     }
                 }
@@ -480,6 +498,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
                     for (int y = 0; y < verticiesPerRow; y++)
                     {
                         generatedChunk.verticiesData[activeIndex] = new Vector3(0, y * verticiesDistance, z * verticiesDistance) + generatedChunk.quadtreeRootPos + generatedChunk.localPos;
+                        generatedChunk.uvData[activeIndex] = new Vector2(generatedChunk.verticiesData[activeIndex].y * uvScale, generatedChunk.verticiesData[activeIndex].z * uvScale);
                         activeIndex++;
                     }
                 }
@@ -543,13 +562,13 @@ public class CubespherePlanetGenerator : MonoBehaviour
             verticiesBuffer.SetData(generatedChunk.verticiesData);
 
             int index = calcShader.FindKernel("GenSphere");
-            calcShader.SetBuffer(index, "verticies", verticiesBuffer);          
+            calcShader.SetBuffer(index, "verticies", verticiesBuffer);
 
             calcShader.SetFloat("distanceToSphereCenter", distanceToSphereCenter);
 
             calcShader.Dispatch(index, generatedChunk.verticiesData.Length / 100 + 1, 1, 1);
 
-            verticiesBuffer.GetData(generatedChunk.verticiesData);            
+            verticiesBuffer.GetData(generatedChunk.verticiesData);
         }
 
         verticiesBuffer.Release();
@@ -572,7 +591,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
             foreach (NoiseLayer layer in noiseLayers)
             {
                 NoiseS3D.octaves = layer.octaves;
-                float[] noiseValues = NoiseS3D.NoiseArrayGPU(generatedChunk.verticiesData, layer.perlinSize);              
+                float[] noiseValues = NoiseS3D.NoiseArrayGPU(generatedChunk.verticiesData, layer.perlinSize);
 
                 verticiesBuffer.SetData(generatedChunk.verticiesData);
                 noiseValuesBuffer.SetData(noiseValues);
@@ -582,22 +601,22 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
                 calcShader.SetBuffer(index, "verticies", verticiesBuffer);
                 calcShader.SetBuffer(index, "noiseValues", noiseValuesBuffer);
-                calcShader.SetBuffer(index, "bakedCurveValues", bakedCurveDataBuffer);              
+                calcShader.SetBuffer(index, "bakedCurveValues", bakedCurveDataBuffer);
 
                 calcShader.SetFloat("noiseCurveBakeSize", (float)noiseCurveBakeSize);
                 calcShader.SetFloat("noiseAmount", layer.perlinAmount);
 
                 calcShader.Dispatch(index, generatedChunk.verticiesData.Length / 100 + 1, 1, 1);
 
-                verticiesBuffer.GetData(generatedChunk.verticiesData);               
+                verticiesBuffer.GetData(generatedChunk.verticiesData);
             }
 
             verticiesBuffer.Release();
             noiseValuesBuffer.Release();
             bakedCurveDataBuffer.Release();
-        }      
+        }
     }
-
+   
     private Mesh generateMesh(ref Vector3[] verticies, ref int[] triangles)
     {
         Mesh mesh = new Mesh();
@@ -613,7 +632,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
         return mesh;
     }
 
-    private void modifyMesh(ref Mesh targetMesh, ref Vector3[] verticies, ref int[] triangles)
+    private void modifyMesh(ref Mesh targetMesh, ref Vector3[] verticies, ref int[] triangles, ref Vector2[] uvs)
     {
         targetMesh.Clear();
 
@@ -622,8 +641,11 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
         targetMesh.vertices = verticies;
         targetMesh.triangles = triangles;
+        targetMesh.uv = uvs;
 
         targetMesh.RecalculateNormals();
+        targetMesh.RecalculateTangents();
+        targetMesh.RecalculateBounds();
     }
 
     private void generateFinalChunks(ref GeneratedChunk[] generatedChunksData)
@@ -634,7 +656,7 @@ public class CubespherePlanetGenerator : MonoBehaviour
 
             GameObject activeChunk = getInactiveOrCreateNewChunk();
             Mesh activeChunkMesh = activeChunk.GetComponent<MeshFilter>().mesh;
-            modifyMesh(ref activeChunkMesh, ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData);
+            modifyMesh(ref activeChunkMesh, ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData, ref generatedChunksData[i].uvData);
 
             activeChunk.name = generatedChunksData[i].chunkName;
         }
