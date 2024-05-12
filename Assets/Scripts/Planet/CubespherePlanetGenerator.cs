@@ -19,11 +19,6 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     [Header("Baking Settings")]
     [SerializeField] private int noiseCurveBakeSize = 100000;
 
-    [Header("Colors")]
-    [SerializeField] private float minHeight;
-    [SerializeField] private float maxHeight;
-    [SerializeField] private Gradient colorGradient;
-
     [Header("LOD")]
     [SerializeField] private int maxLODdepth = 2;
     [SerializeField] private float lodValue = 1.4f;
@@ -32,6 +27,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     [Header("Texture")]
     [SerializeField] private Material planetMaterial;
     [SerializeField] private float uvScale = 1.0f;
+    [SerializeField] private Gradient terrainColorGradient;
 
     [Header("References")]   
     [SerializeField] private ComputeShader calcShader;
@@ -50,6 +46,10 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     private List<GameObject> inactiveChunks = new List<GameObject>();
 
     private bool generationInProcess = false;
+
+    // The Height with Perlin noise and the general Sphere Radius
+    private float minPerlinHeighTotal;
+    private float maxPerlinHeighTotal;
 
     [System.Serializable]
     public struct NoiseLayer {
@@ -103,6 +103,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         public Vector3[] verticiesData;
         public int[] triangleData;
         public Vector2[] uvData;
+        public Color[] colorData;
 
         public int sideIndex;
     }
@@ -142,8 +143,8 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     public void recalculateData()
     {
         // Caclulate Sphere Stuff
-        sphereCenterPos = Vector3.zero;
-        distanceToSphereCenter = planetSize / 2;
+        this.sphereCenterPos = Vector3.zero;
+        this.distanceToSphereCenter = planetSize / 2;
 
         // Caclulate averagePerlinHeight
         float maxPerlinHeight = 0;
@@ -161,6 +162,10 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         }
 
         averagePerlinHeight = (maxPerlinHeight + minPerlinHeight) / 2;
+
+        // Calc max/min perlinHeight for the colorize function
+        this.maxPerlinHeighTotal = maxPerlinHeight + distanceToSphereCenter;
+        this.minPerlinHeighTotal = minPerlinHeight + distanceToSphereCenter;
     }
 
     public void bakeNoiseLayerData()
@@ -219,6 +224,9 @@ public class CubespherePlanetGenerator : MonoBehaviour {
 
         yield return new WaitForEndOfFrame();
         generateTriangles(ref generatedChunksData);
+
+        yield return new WaitForEndOfFrame();
+        calculateColors(ref generatedChunksData);
 
         /*
         int i = 0;
@@ -421,6 +429,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
                 generatedChunksData[activeIndex].size = chunk.size;
                 generatedChunksData[activeIndex].quadtreeRootPos = allQuadtrees[i].localPos;
                 generatedChunksData[activeIndex].uvData = new Vector2[verticiesPerRow * verticiesPerRow];
+                generatedChunksData[activeIndex].colorData = new Color[verticiesPerRow * verticiesPerRow];
 
                 activeIndex++;
             }
@@ -617,6 +626,49 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         }
     }
    
+    private void calculateColors(ref GeneratedChunk[] generatedChunksData)
+    {
+        ComputeBuffer verticiesBuffer = new ComputeBuffer(verticiesPerRow * verticiesPerRow, sizeof(float) * 3);
+        ComputeBuffer colorValuesBuffer = new ComputeBuffer(verticiesPerRow * verticiesPerRow, sizeof(float));
+
+        float[] colorValues = new float[verticiesPerRow * verticiesPerRow];
+        colorValuesBuffer.SetData(colorValues);
+
+        calcShader.SetFloat("color_MaxDistance", maxPerlinHeighTotal);
+        calcShader.SetFloat("color_MinDistance", minPerlinHeighTotal);
+
+        calcShader.SetFloat("sphereCenterX", sphereCenterPos.x);
+        calcShader.SetFloat("sphereCenterY", sphereCenterPos.y);
+        calcShader.SetFloat("sphereCenterZ", sphereCenterPos.z);
+
+        foreach (GeneratedChunk generatedChunk in generatedChunksData)
+        {
+            // Generate Color Values (0 to 1), using the distance from the center and the min/max distance from the noise
+            if (generatedChunk.generationNeeded == false) continue;
+
+            verticiesBuffer.SetData(generatedChunk.verticiesData);
+
+            int index = calcShader.FindKernel("Colorize");
+
+            calcShader.SetBuffer(index, "verticies", verticiesBuffer);
+            calcShader.SetBuffer(index, "colorValues", colorValuesBuffer);
+
+            calcShader.Dispatch(index, colorValues.Length / 100 + 1, 1, 1);
+
+            colorValuesBuffer.GetData(colorValues);
+
+            // Generate the Colors fomr the ColorValues with the Gradient
+            for (int i = 0; i < colorValues.Length; i++)
+            {
+                Color activeVertexColor = terrainColorGradient.Evaluate(colorValues[i]);
+                generatedChunk.colorData[i] = activeVertexColor;
+            }
+        }       
+
+        verticiesBuffer.Release();
+        colorValuesBuffer.Release();
+    }
+
     private Mesh generateMesh(ref Vector3[] verticies, ref int[] triangles)
     {
         Mesh mesh = new Mesh();
@@ -632,7 +684,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         return mesh;
     }
 
-    private void modifyMesh(ref Mesh targetMesh, ref Vector3[] verticies, ref int[] triangles, ref Vector2[] uvs)
+    private void modifyMesh(ref Mesh targetMesh, ref Vector3[] verticies, ref int[] triangles, ref Vector2[] uvs, ref Color[] colors)
     {
         targetMesh.Clear();
 
@@ -642,6 +694,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         targetMesh.vertices = verticies;
         targetMesh.triangles = triangles;
         targetMesh.uv = uvs;
+        targetMesh.colors = colors;
 
         targetMesh.RecalculateNormals();
         targetMesh.RecalculateTangents();
@@ -656,7 +709,8 @@ public class CubespherePlanetGenerator : MonoBehaviour {
 
             GameObject activeChunk = getInactiveOrCreateNewChunk();
             Mesh activeChunkMesh = activeChunk.GetComponent<MeshFilter>().mesh;
-            modifyMesh(ref activeChunkMesh, ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData, ref generatedChunksData[i].uvData);
+            modifyMesh(ref activeChunkMesh, ref generatedChunksData[i].verticiesData, ref generatedChunksData[i].triangleData,
+                ref generatedChunksData[i].uvData, ref generatedChunksData[i].colorData);
 
             activeChunk.name = generatedChunksData[i].chunkName;
         }
@@ -715,6 +769,12 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     {
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(sphereCenterPos + transform.position, planetSize / 2 + averagePerlinHeight);
+
+        Gizmos.color = Color.red;
+        Gizmos.DrawWireSphere(sphereCenterPos + transform.position, minPerlinHeighTotal);
+
+        Gizmos.color = Color.green;
+        Gizmos.DrawWireSphere(sphereCenterPos + transform.position, maxPerlinHeighTotal);
     }
 
 }

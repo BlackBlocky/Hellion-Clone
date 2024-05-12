@@ -2,14 +2,16 @@
 // -------------------------------
 
 // Each #kernel tells which function to compile; you can have many kernels
-#pragma kernel GenVerticies
 #pragma kernel GenSphere
 #pragma kernel AplNoise
+#pragma kernel Colorize
 
 RWStructuredBuffer<float3> verticies;
 
 RWStructuredBuffer<float> noiseValues;
 RWStructuredBuffer<float> bakedCurveValues;
+
+RWStructuredBuffer<float> colorValues;
 
 float noiseCurveBakeSize;
 float noiseAmount;
@@ -20,18 +22,13 @@ float sphereCenterZ;
 
 float distanceToSphereCenter;
 
+float color_MaxDistance;
+float color_MinDistance;
 
 
 float Distance(float3 pointA, float3 pointB)
 {
 	return sqrt(pow(pointB.x - pointA.x, 2) + pow(pointB.y - pointA.y, 2) + pow(pointB.z - pointA.z, 2));
-}
-
-
-[numthreads(100, 1, 1)]
-void GenVerticies(uint3 id : SV_DispatchThreadID)
-{
-    
 }
 
 [numthreads(100, 1, 1)]
@@ -76,4 +73,24 @@ void AplNoise(uint3 id : SV_DispatchThreadID)
 	float curveValue = bakedCurveValues[bakedCurveIndex];
 	
 	verticies[id.x] = activeVertPos - direToCenter * curveValue * noiseAmount;	
+}
+
+[numthreads(100, 1, 1)]
+void Colorize(uint3 id : SV_DispatchThreadID)
+{
+	// The Position Space is in Local Space
+	
+	// Gettings all Vectors
+    float3 sphereCenterPos;
+    sphereCenterPos.x = sphereCenterX;
+    sphereCenterPos.y = sphereCenterY;
+    sphereCenterPos.z = sphereCenterZ;
+	
+    float3 activeVertPos = verticies[id.x];	
+	
+	// Get Distance to sphere Center and calculate the Color Value
+    float distanceToCenter = Distance(sphereCenterPos, activeVertPos);
+    distanceToCenter = distanceToCenter - color_MinDistance;
+    float activeColorValue = distanceToCenter / (color_MaxDistance - color_MinDistance);
+    colorValues[id.x] = activeColorValue;
 }
