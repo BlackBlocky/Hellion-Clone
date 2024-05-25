@@ -33,7 +33,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     [SerializeField] private ComputeShader calcShader;
 
     private Vector3 sphereCenterPos;
-    private float distanceToSphereCenter;
+    private float distanceToSphereCenter; // Basically the radius
 
     private float averagePerlinHeight;
 
@@ -47,7 +47,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
 
     private bool generationInProcess = false;
 
-    // The Height with Perlin noise and the general Sphere Radius
+    // The Height with Perlin noise and the general Sphere Radius (And for the Quadtree Check Pos offset with the Player)
     private float minPerlinHeighTotal;
     private float maxPerlinHeighTotal;
 
@@ -161,7 +161,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
             }
         }
 
-        averagePerlinHeight = (maxPerlinHeight + minPerlinHeight) / 2;
+        this.averagePerlinHeight = (maxPerlinHeight + minPerlinHeight) / 2;
 
         // Calc max/min perlinHeight for the colorize function
         this.maxPerlinHeighTotal = maxPerlinHeight + distanceToSphereCenter;
@@ -330,6 +330,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
             distanceToCheckPos = Vector3.Distance(convertQuadtreeCheckPosToSpherespace(checkPos), lodPos.position);
             //GameObject s = GameObject.CreatePrimitive(PrimitiveType.Cube);
             //s.transform.position = convertQuadtreeCheckPosToSpherespace(checkPos);
+            //s.transform.localScale *= 100;
         }
         else {
             distanceToCheckPos = Vector3.Distance(checkPos, lodPos.position);
@@ -391,17 +392,16 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     private Vector3 convertQuadtreeCheckPosToSpherespace(Vector3 checkPos)
     {
         // This happens in world space now instead in local space in the noise generator
+        // The checkPos is also in world space
         Vector3 sphereCenterPosWorldScale = sphereCenterPos + transform.position;
 
-        float distanceToCenter = Vector3.Distance(checkPos, sphereCenterPosWorldScale);
+        // Moving the CheckPos in between max and min Perlin height, depenend where the lodPos is.
         Vector3 direToCenter = (sphereCenterPosWorldScale - checkPos).normalized;
+        float lodPosDistance = Vector3.Distance(lodPos.position, sphereCenterPosWorldScale);
+        if(lodPosDistance > this.maxPerlinHeighTotal) lodPosDistance = this.maxPerlinHeighTotal;
+        else if(lodPosDistance < this.minPerlinHeighTotal) lodPosDistance += this.minPerlinHeighTotal;
 
-        float distanceNeededToTravel = distanceToCenter - this.distanceToSphereCenter;
-
-        // Remove the average PerlinHeight, so we in the "middle" of the Terrain
-        distanceNeededToTravel -= averagePerlinHeight;
-
-        return checkPos + direToCenter * distanceNeededToTravel;
+        return sphereCenterPosWorldScale + -direToCenter * lodPosDistance;
     }
 
 
