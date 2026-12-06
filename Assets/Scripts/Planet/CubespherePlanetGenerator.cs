@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 
 public class CubespherePlanetGenerator : MonoBehaviour {
@@ -8,6 +9,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
     [SerializeField] private int verticiesPerRow = 64;
     [SerializeField] private int planetSize;
     [SerializeField] private String planetName;
+    [SerializeField] private int planetSeed;
 
     [Header("Sphere")]
     [SerializeField] private bool toSphere = true;
@@ -104,8 +106,10 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         public int[] triangleData;
         public Vector2[] uvData;
         public Color[] colorData;
-
+        
         public int sideIndex;
+
+        public int chunkDepth;
     }
 
     private void FixedUpdate()
@@ -600,6 +604,7 @@ public class CubespherePlanetGenerator : MonoBehaviour {
             foreach (NoiseLayer layer in noiseLayers)
             {
                 NoiseS3D.octaves = layer.octaves;
+                NoiseS3D.seed = planetSeed;
                 float[] noiseValues = NoiseS3D.NoiseArrayGPU(generatedChunk.verticiesData, layer.perlinSize);
 
                 verticiesBuffer.SetData(generatedChunk.verticiesData);
@@ -626,6 +631,12 @@ public class CubespherePlanetGenerator : MonoBehaviour {
         }
     }
    
+    private void generateLandscape(ref GeneratedChunk[] generatedChunksData)
+    {
+        // Spawns randomly landscape on verticies, if the chunk have n depth
+
+    }
+
     private void calculateColors(ref GeneratedChunk[] generatedChunksData)
     {
         ComputeBuffer verticiesBuffer = new ComputeBuffer(verticiesPerRow * verticiesPerRow, sizeof(float) * 3);
